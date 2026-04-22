@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AVB Closeout Data Importer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .drop-zone { border: 2px dashed #cbd5e1; transition: all 0.3s ease; }
+        .drop-zone.dragover { border-color: #3b82f6; background-color: #eff6ff; }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen flex items-center justify-center p-6">
+
+<div class="max-w-xl w-full bg-white rounded-xl shadow-lg p-8">
+    <header class="text-center mb-8">
+        <h1 class="text-2xl font-bold text-gray-800">Excel Data Importer</h1>
+        <p class="text-gray-500 mt-2">Upload your .xlsx file to sync with the Closeout database</p>
+    </header>
+
+    <div id="dropZone" class="drop-zone rounded-lg p-10 text-center cursor-pointer mb-6">
+        <div class="space-y-4">
+            <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            <div class="text-gray-600">
+                <span class="font-semibold text-blue-600 hover:underline">Click to upload</span> or drag and drop
+            </div>
+            <p class="text-xs text-gray-400">Supported format: .xlsx (Excel)</p>
+        </div>
+        <input type="file" id="fileInput" class="hidden" accept=".xlsx" />
+    </div>
+
+    <div id="fileInfo" class="hidden mb-6 p-4 bg-blue-50 border border-blue-100 rounded-lg flex items-center justify-between">
+        <span id="fileName" class="text-sm text-blue-700 font-medium truncate"></span>
+        <button id="removeFile" class="text-blue-500 hover:text-blue-700 text-xl">&times;</button>
+    </div>
+
+    <div id="statusMessage" class="hidden mb-6 text-sm font-medium p-3 rounded text-center"></div>
+
+    <button id="uploadBtn" disabled class="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 text-white font-bold py-3 px-4 rounded-lg transition duration-200">
+        Import to Database
+    </button>
+</div>
+
+<script>
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const fileInfo = document.getElementById('fileInfo');
+    const fileName = document.getElementById('fileName');
+    const removeFile = document.getElementById('removeFile');
+    const uploadBtn = document.getElementById('uploadBtn');
+    const statusMessage = document.getElementById('statusMessage');
+
+    let selectedFile = null;
+
+    // Trigger file input
+    dropZone.onclick = () => fileInput.click();
+
+    // Handle file selection
+    fileInput.onchange = (e) => handleFile(e.target.files[0]);
+
+    // Drag & Drop events
+    dropZone.ondragover = (e) => { e.preventDefault(); dropZone.classList.add('dragover'); };
+    dropZone.ondragleave = () => dropZone.classList.remove('dragover');
+    dropZone.ondrop = (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('dragover');
+        handleFile(e.dataTransfer.files[0]);
+    };
+
+    function handleFile(file) {
+        if (file && (file.name.endsWith('.xlsx'))) {
+            selectedFile = file;
+            fileName.textContent = file.name;
+            fileInfo.classList.remove('hidden');
+            uploadBtn.disabled = false;
+            clearStatus();
+        } else {
+            alert("Please upload a valid Excel (.xlsx) file.");
+        }
+    }
+
+    removeFile.onclick = (e) => {
+        e.stopPropagation();
+        selectedFile = null;
+        fileInfo.classList.add('hidden');
+        uploadBtn.disabled = true;
+        fileInput.value = "";
+    };
+
+    function setStatus(msg, type) {
+        statusMessage.textContent = msg;
+        statusMessage.classList.remove('hidden', 'bg-green-100', 'text-green-700', 'bg-red-100', 'text-red-700', 'bg-yellow-100', 'text-yellow-700');
+        if (type === 'success') statusMessage.classList.add('bg-green-100', 'text-green-700');
+        else if (type === 'error') statusMessage.classList.add('bg-red-100', 'text-red-700');
+        else if (type === 'loading') statusMessage.classList.add('bg-yellow-100', 'text-yellow-700');
+    }
+
+    function clearStatus() { statusMessage.classList.add('hidden'); }
+
+    // Upload to Backend
+    uploadBtn.onclick = async () => {
+        if (!selectedFile) return;
+
+        const formData = new FormData();
+        formData.append("file", selectedFile);
+
+        uploadBtn.disabled = true;
+        setStatus("Uploading and processing data... Please wait.", "loading");
+
+        try {
+            const response = await fetch('/api/closeout/upload', {
+                method: 'POST',
+                body: formData
+            });
+
+            const result = await response.text();
+
+            if (response.ok) {
+                setStatus(result, "success");
+                fileInfo.classList.add('hidden');
+                selectedFile = null;
+            } else {
+                setStatus(result, "error");
+                uploadBtn.disabled = false;
+            }
+        } catch (error) {
+            setStatus("Connection error. Is the server running?", "error");
+            uploadBtn.disabled = false;
+        }
+    };
+</script>
+</body>
+</html>
